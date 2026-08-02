@@ -5,7 +5,7 @@
  */
 
 import { Database as BunDatabase } from 'bun:sqlite'
-import { existsSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type BunSQLiteDatabase, drizzle } from 'drizzle-orm/bun-sqlite'
@@ -40,10 +40,23 @@ export function openBrowserOsDatabase(options: OpenDbOptions): DbHandle {
   const sqlite = new BunDatabase(options.dbPath)
   sqlite.exec('PRAGMA journal_mode = WAL')
   sqlite.exec('PRAGMA foreign_keys = ON')
+  sqlite.exec('PRAGMA busy_timeout = 5000')
+  assertForeignKeysEnabled(sqlite)
 
   const db = drizzle(sqlite, { schema })
   if (options.runMigrations !== false) {
-    migrate(db, { migrationsFolder: migrationsDir })
+    backupBeforeMigration(options.dbPath)
+    try {
+      migrate(db, { migrationsFolder: migrationsDir })
+    } catch (error) {
+      // Migration failure is fatal: the process must exit non-zero rather
+      // than serve requests against an inconsistent schema.
+      sqlite.close()
+      throw new Error(
+        `Database migration failed (backup retained next to db): ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    bootstrapLocalTenant(sqlite)
   }
 
   return {
@@ -51,6 +64,46 @@ export function openBrowserOsDatabase(options: OpenDbOptions): DbHandle {
     migrationsDir,
     sqlite,
     db,
+  }
+}
+
+export const LOCAL_TENANT_ID = 'local'
+
+function assertForeignKeysEnabled(sqlite: BunDatabase): void {
+  const row = sqlite.query('PRAGMA foreign_keys').get() as {
+    foreign_keys?: number
+  } | null
+  if (!row || row.foreign_keys !== 1) {
+    sqlite.close()
+    throw new Error('PRAGMA foreign_keys is not enabled on this connection')
+  }
+}
+
+/** Timestamped copy of the db file before any migration runs (skip fresh installs). */
+function backupBeforeMigration(dbPath: string): void {
+  if (!existsSync(dbPath)) return
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  copyFileSync(dbPath, `${dbPath}.backup-${stamp}`)
+}
+
+/** Ensures the single local tenant exists (tenant_id NOT NULL everywhere). */
+function bootstrapLocalTenant(sqlite: BunDatabase): void {
+  sqlite
+    .query(
+      'INSERT INTO tenants (id, name, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO NOTHING',
+    )
+    .run(LOCAL_TENANT_ID, 'Local', Date.now())
+}
+
+/** Number of applied Drizzle migrations — exposed as schema_version in /health. */
+export function getSchemaVersion(sqlite: BunDatabase): number {
+  try {
+    const row = sqlite
+      .query('SELECT COUNT(*) AS n FROM __drizzle_migrations')
+      .get() as { n?: number } | null
+    return row?.n ?? 0
+  } catch {
+    return 0
   }
 }
 

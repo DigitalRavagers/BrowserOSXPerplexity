@@ -5,21 +5,20 @@
 
 import { afterEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdtempSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeDb, initializeDb } from '../../../src/lib/db'
 import { agentDefinitions } from '../../../src/lib/db/schema'
+import { removeTempDirWithRetries } from '../../__helpers__/fs'
 
 describe('database initialization', () => {
   const tempDirs: string[] = []
 
   afterEach(async () => {
     closeDb()
-    await Promise.all(
-      tempDirs.map((dir) => rm(dir, { recursive: true, force: true })),
-    )
-    tempDirs.length = 0
+    const dirs = tempDirs.splice(0, tempDirs.length)
+    // Windows releases SQLite WAL handles asynchronously — retry the cleanup.
+    await Promise.all(dirs.map((dir) => removeTempDirWithRetries(dir)))
   })
 
   it('creates the parent directory, opens sqlite, and runs migrations', () => {

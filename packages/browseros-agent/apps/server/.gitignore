@@ -1,5 +1,6 @@
 tmp-shot-*/
 tmp-upload-*/
 .devtools
-db/
+# Only the runtime SQLite data dir at the app root — NOT src/lib/db or tests/lib/db.
+/db/
 identity/
