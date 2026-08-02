@@ -29,12 +29,14 @@ interface ChatRouteDeps {
   /** Configured at server startup when AGENT_RUNNER_JWT_SECRET is set.
    *  Null otherwise; `remote-hermes` chat requests get a soft 500. */
   remoteHermes?: RemoteHermesService | null
+  /** Shared store (also surfaced by /health). Created internally when absent. */
+  sessionStore?: SessionStore
 }
 
 export function createChatRoutes(deps: ChatRouteDeps) {
   const { browserosId } = deps
 
-  const sessionStore = new SessionStore()
+  const sessionStore = deps.sessionStore ?? new SessionStore()
   const service = new ChatService({
     sessionStore,
     klavisRef: deps.klavisRef,

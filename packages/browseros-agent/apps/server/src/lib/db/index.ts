@@ -33,6 +33,14 @@ export function getDb(): BrowserOsDatabase {
 
 export function closeDb(): void {
   if (handle) {
+    // Checkpoint so the main file is complete on close; without it, WAL
+    // frames stay pending and an external copy of the file is stale.
+    // Swallow errors: shutdown must not crash on a half-broken db.
+    try {
+      handle.sqlite.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } catch {
+      // best effort
+    }
     handle.sqlite.close()
     handle = null
   }

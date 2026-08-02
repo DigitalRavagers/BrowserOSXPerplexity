@@ -45,7 +45,7 @@ export function openBrowserOsDatabase(options: OpenDbOptions): DbHandle {
 
   const db = drizzle(sqlite, { schema })
   if (options.runMigrations !== false) {
-    backupBeforeMigration(options.dbPath)
+    backupBeforeMigration(options.dbPath, sqlite)
     try {
       migrate(db, { migrationsFolder: migrationsDir })
     } catch (error) {
@@ -80,8 +80,11 @@ function assertForeignKeysEnabled(sqlite: BunDatabase): void {
 }
 
 /** Timestamped copy of the db file before any migration runs (skip fresh installs). */
-function backupBeforeMigration(dbPath: string): void {
+function backupBeforeMigration(dbPath: string, sqlite: BunDatabase): void {
   if (!existsSync(dbPath)) return
+  // WAL frames sit outside the main file until a checkpoint — flush first or
+  // the backup copy silently misses every uncheckpointed write.
+  sqlite.exec('PRAGMA wal_checkpoint(FULL)')
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   copyFileSync(dbPath, `${dbPath}.backup-${stamp}`)
 }

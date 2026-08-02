@@ -15,6 +15,7 @@ import { websocket } from 'hono/bun'
 import { cors } from 'hono/cors'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { HttpAgentError } from '../agent/errors'
+import { SessionStore } from '../agent/session-store'
 import { INLINED_ENV } from '../env'
 import { KlavisClient } from '../lib/clients/klavis/klavis-client'
 import { initializeOAuth, shutdownOAuth } from '../lib/clients/oauth'
@@ -27,7 +28,7 @@ import { createAcpxProbeRoutes } from './routes/acpx-probe'
 import { createAgentRoutes } from './routes/agents'
 import { createChatRoutes } from './routes/chat'
 import { createCreditsRoutes } from './routes/credits'
-import { createHealthRoute } from './routes/health'
+import { createHealthRoute, createHealthzRoute } from './routes/health'
 import { createKlavisRoutes } from './routes/klavis'
 import { createMcpRoutes } from './routes/mcp'
 import { createMcpManagerRoutes } from './routes/mcp-manager'
@@ -125,10 +126,23 @@ export async function createHttpServer(config: HttpServerConfig) {
       }),
     )
 
+  // One session store shared with /health so the detailed report shows the
+  // real active-session count.
+  const sessionStore = new SessionStore()
+
   const app = new Hono<Env>()
+    // Liveness probe MUST stay unauthenticated: registered before the global
+    // middleware so it short-circuits origin/trust checks.
+    .route('/healthz', createHealthzRoute())
     .use('/*', cors(defaultCorsConfig))
     .use('/*', requireTrustedOrigin())
-    .route('/health', createHealthRoute({ browser }))
+    .route(
+      '/health',
+      createHealthRoute({
+        browser,
+        getSessionCount: () => sessionStore.count(),
+      }),
+    )
     .route(
       '/shutdown',
       createShutdownRoute({
@@ -197,6 +211,7 @@ export async function createHttpServer(config: HttpServerConfig) {
         serverPort: port,
         resourcesDir,
         remoteHermes,
+        sessionStore,
       }),
     )
     .route('/screencast', createScreencastRoute({ browser }))
