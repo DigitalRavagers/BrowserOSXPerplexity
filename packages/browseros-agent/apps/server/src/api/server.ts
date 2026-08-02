@@ -28,6 +28,7 @@ import { createAcpxProbeRoutes } from './routes/acpx-probe'
 import { createAgentRoutes } from './routes/agents'
 import { createChatRoutes } from './routes/chat'
 import { createCreditsRoutes } from './routes/credits'
+import { createExportsRoutes } from './routes/exports'
 import { createHealthRoute, createHealthzRoute } from './routes/health'
 import { createKlavisRoutes } from './routes/klavis'
 import { createMcpRoutes } from './routes/mcp'
@@ -166,6 +167,7 @@ export async function createHttpServer(config: HttpServerConfig) {
     .route('/projects', createProjectsRoutes())
     .route('/threads', createThreadsRoutes())
     .route('/runs', createRunsRoutes())
+    .route('/', createExportsRoutes())
     .route(
       '/test-provider',
       createProviderRoutes({ browserosId, resourcesDir }),
