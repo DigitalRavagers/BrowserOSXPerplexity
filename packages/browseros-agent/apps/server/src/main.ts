@@ -38,6 +38,7 @@ import { reconcileUrl } from './lib/mcp-manager'
 import { metrics } from './lib/metrics'
 import { isPortInUseError } from './lib/port-binding'
 import { Sentry } from './lib/sentry'
+import { RunsService } from './services/runs-service'
 import { VERSION } from './version'
 
 export class Application {
@@ -191,6 +192,14 @@ export class Application {
       dbPath: getDbPath(),
       resourcesDir: this.config.resourcesDir,
     })
+
+    // Restart recovery: every interrupted run reaches an explicit safe
+    // terminal state in ONE transaction before this server accepts work.
+    // Nothing is silently resumed or replayed.
+    const recovery = new RunsService().recoverAfterRestart()
+    if (recovery.recovered > 0) {
+      logger.warn('Recovered interrupted runs after server restart', recovery)
+    }
 
     identity.initialize({
       installId: this.config.instanceInstallId,

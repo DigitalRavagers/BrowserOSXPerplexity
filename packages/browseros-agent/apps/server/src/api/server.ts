@@ -33,12 +33,15 @@ import { createKlavisRoutes } from './routes/klavis'
 import { createMcpRoutes } from './routes/mcp'
 import { createMcpManagerRoutes } from './routes/mcp-manager'
 import { createOAuthRoutes } from './routes/oauth'
+import { createProjectsRoutes } from './routes/projects'
 import { createProviderRoutes } from './routes/provider'
 import { createRefinePromptRoutes } from './routes/refine-prompt'
 import { createRemoteHermesRoutes } from './routes/remote-hermes'
+import { createRunsRoutes } from './routes/runs'
 import { createScreencastRoute } from './routes/screencast'
 import { createShutdownRoute } from './routes/shutdown'
 import { createStatusRoute } from './routes/status'
+import { createThreadsRoutes } from './routes/threads'
 import {
   connectKlavisInBackground,
   type KlavisProxyRef,
@@ -160,6 +163,9 @@ export async function createHttpServer(config: HttpServerConfig) {
       }),
     )
     .route('/status', createStatusRoute({ browser }))
+    .route('/projects', createProjectsRoutes())
+    .route('/threads', createThreadsRoutes())
+    .route('/runs', createRunsRoutes())
     .route(
       '/test-provider',
       createProviderRoutes({ browserosId, resourcesDir }),
