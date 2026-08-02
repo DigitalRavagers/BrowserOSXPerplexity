@@ -14,6 +14,10 @@ import { EXIT_CODES } from '@browseros/shared/constants/exit-codes'
 import { createHttpServer } from './api/server'
 import { CdpBackend } from './browser/backends/cdp'
 import { Browser } from './browser/browser'
+import {
+  getRavagerProfileDir,
+  verifyAttachedBrowserProfile,
+} from './browser/profile-guard'
 import type { ServerConfig } from './config'
 import { INLINED_ENV } from './env'
 import {
@@ -66,6 +70,35 @@ export class Application {
       logger.info(`Connected to CDP on port ${this.config.cdpPort}`)
     } catch (error) {
       return this.handleStartupError('CDP', this.config.cdpPort, error)
+    }
+
+    // Dedicated-profile boundary (ravager-default): prove the attached browser
+    // runs the configured Ravager profile before any browser work is served.
+    // Fails closed — a mismatch means we connected to a personal profile.
+    if (process.env.RAVAGER_PROFILE_GUARD_DISABLED === 'true') {
+      logger.warn(
+        'Ravager profile guard DISABLED via RAVAGER_PROFILE_GUARD_DISABLED. ' +
+          'The server may attach to a non-dedicated browser profile. ' +
+          'Never use this override in production.',
+      )
+    } else {
+      try {
+        const verification = await verifyAttachedBrowserProfile(
+          cdp,
+          this.config.ravagerProfileDir ?? getRavagerProfileDir(),
+          { cdpPort: this.config.cdpPort },
+        )
+        logger.info('Browser profile isolation verified', {
+          profileDir: verification.profileDir,
+        })
+      } catch (error) {
+        await cdp.disconnect()
+        return this.handleStartupError(
+          'Ravager profile isolation check',
+          this.config.cdpPort,
+          error,
+        )
+      }
     }
 
     const browser = new Browser(cdp)

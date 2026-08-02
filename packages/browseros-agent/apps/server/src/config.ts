@@ -30,6 +30,7 @@ const ServerConfigSchema = z.object({
   instanceChromiumVersion: z.string().optional(),
   aiSdkDevtoolsEnabled: z.boolean(),
   browserUseNewTools: z.boolean(),
+  ravagerProfileDir: z.string().optional(),
 })
 
 export type ServerConfig = z.infer<typeof ServerConfigSchema>
@@ -239,6 +240,10 @@ function parseConfigFile(filePath?: string): ConfigResult<PartialConfig> {
           typeof cfg.instance?.chromium_version === 'string'
             ? cfg.instance.chromium_version
             : undefined,
+        ravagerProfileDir:
+          typeof cfg.ravager?.profile_dir === 'string'
+            ? parseAbsolutePath(cfg.ravager.profile_dir, configDir)
+            : undefined,
       }),
     }
   } catch (e: unknown) {
@@ -270,6 +275,7 @@ function parseRuntimeEnv(): PartialConfig {
     aiSdkDevtoolsEnabled:
       process.env.BROWSEROS_AI_SDK_DEVTOOLS === 'true' ? true : undefined,
     browserUseNewTools: parseOptionalBoolean(process.env.BROWSER_USE_NEW_TOOLS),
+    ravagerProfileDir: process.env.RAVAGER_PROFILE_DIR?.trim() || undefined,
   })
 }
 
